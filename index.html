@@ -12,6 +12,7 @@
 html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 #map{position:absolute;inset:0}
 .panel{position:absolute;z-index:1000;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));max-width:420px;max-height:62%;overflow:auto;background:var(--card);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:10px}
+#pToggle{width:100%;margin-bottom:6px;font-size:13px}.panel.min>:not(#pToggle){display:none}#dlg input{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:15px}
 .row{display:flex;gap:6px;align-items:center;position:relative;margin-bottom:6px}
 .row input[type=text]{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:var(--bg);color:var(--ink)}
 button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 11px}
@@ -54,6 +55,7 @@ button.on{background:var(--acc2);border-color:var(--acc);color:var(--acc)}
 <div id="map"></div>
 
 <div class="panel" id="panel">
+  <button id="pToggle">▴ Ciutkan</button>
   <div class="row"><input type="text" id="from" placeholder="Titik awal (kosong = lokasi saya)" autocomplete="off"><button id="locBtn" title="Pakai lokasi saya">⌖</button><div class="sug" id="sugA" hidden></div></div>
   <ul id="stops"></ul>
   <div class="row"><input type="text" id="add" placeholder="Tambah tujuan (maks 10) — atau klik peta" autocomplete="off"><span id="cnt" style="font-size:12px;color:var(--mute)">0/10</span><div class="sug" id="sugB" hidden></div></div>
@@ -116,8 +118,8 @@ const CL=L.TileLayer.extend({createTile(c,done){
   img.onload=img.onerror=()=>done(null,img);
   idbGet(key).then(b=>{img.src=b?URL.createObjectURL(b):url}).catch(()=>{img.src=url});return img}});
 const layers=[
- new CL('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{id:'osm',maxZoom:19,attribution:'© OpenStreetMap'}),
- new CL('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{id:'sat',maxZoom:19,attribution:'© Esri'})];
+ new CL('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{id:'osm',maxZoom:19,maxNativeZoom:19,attribution:'© OpenStreetMap'}),
+ new CL('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{id:'sat',maxZoom:19,maxNativeZoom:17,attribution:'© Esri'})];
 let li=0;layers[0].addTo(map);
 $('layerBtn').onclick=()=>{map.removeLayer(layers[li]);li=1-li;layers[li].addTo(map)};
 
@@ -177,6 +179,8 @@ map.on('click',e=>{if(state.nav)return;$('sugA').hidden=$('sugB').hidden=true;ad
 map.on('contextmenu',async e=>{if(state.nav)return;const ll=[e.latlng.lat,e.latlng.lng];state.from=ll;$('from').value=await rev(ll);if(mFrom)map.removeLayer(mFrom);mFrom=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="pin">📍</div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(map)});
 $('modes').onclick=e=>{const b=e.target.closest('button');if(!b)return;state.mode=b.dataset.m;[...$('modes').children].forEach(x=>x.classList.toggle('on',x===b));if(state.routes.length)route()};
 $('goBtn').onclick=()=>route();
+function setMin(v){$('panel').classList.toggle('min',v);$('pToggle').textContent=v?'▾ Ubah tujuan / opsi':'▴ Ciutkan'}
+$('pToggle').onclick=()=>setMin(!$('panel').classList.contains('min'));
 
 /* ---------- Valhalla: rute, tol, alternatif, matriks ---------- */
 const V='https://valhalla1.openstreetmap.de/';
@@ -218,7 +222,7 @@ async function route(re){
     for(const lang of['id-ID','en-US']){try{const rq={locations:[o,...pts].map(loc),costing:c,costing_options:co,directions_options:{language:lang,units:'kilometers'}};if(pts.length===1)rq.alternates=2;j=await vget('route',rq);break}catch(e){err=e}}
     if(!j)throw err;
     state.routes=[j.trip,...(j.alternates||[]).map(a=>a.trip)].map(build);state.sel=0;if(!re)state.legBase=0;
-    draw(!re);return true;
+    draw(!re);if(!re)setMin(true);return true;
   }catch(e){toast('Rute gagal: '+e.message+' (butuh internet)',4500);return false}
 }
 
@@ -280,13 +284,14 @@ showReps();
 let trf;
 $('trfBtn').onclick=()=>{
   if(trf){map.removeLayer(trf);trf=null;$('trfBtn').classList.remove('on');return}
-  let k=LS.getItem('tt');
-  if(!k){k=prompt('Lapisan macet real-time butuh API key TomTom (gratis di developer.tomtom.com). Tempel key di sini:');if(!k)return;LS.setItem('tt',k.trim())}
+  if(!LS.getItem('tt')){dlg('<h3>Lalu lintas / macet</h3><button class="pri" onclick="gmTraffic()">Lihat macet di Google Maps (tanpa key)</button><p class="m">Atau tampilkan lapisan macet langsung di peta ini pakai API key TomTom gratis (developer.tomtom.com → daftar → buat key):</p><input type="text" id="ttk" placeholder="Tempel API key TomTom"><button onclick="saveTT()">Simpan &amp; aktifkan</button><button onclick="$(\'dlg\').hidden=true">Tutup</button>');return}
   trf=L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${LS.getItem('tt')}`,{maxZoom:19,opacity:.85}).addTo(map);
   trf.once('tileerror',()=>{toast('Key TomTom ditolak / kuota habis. Tekan 🚦 lagi untuk isi ulang.',4000);LS.removeItem('tt');map.removeLayer(trf);trf=null;$('trfBtn').classList.remove('on')});
   $('trfBtn').classList.add('on');
 };
 
+function gmTraffic(){const c=map.getCenter();window.open(`https://www.google.com/maps/@${c.lat},${c.lng},14z/data=!5m1!1e1`,'_blank')}
+function saveTT(){const k=$('ttk').value.trim();if(!k)return;LS.setItem('tt',k);$('dlg').hidden=true;$('trfBtn').click()}
 /* ---------- Offline: unduh tile + simpan rute ---------- */
 const tx=(lon,z)=>Math.floor((lon+180)/360*2**z),ty=(lat,z)=>{const r=lat*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z)};
 const CAP=2500;
