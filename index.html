@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Navi — Peta, Tol, Multi-Tujuan, Offline</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f7f8f5;--card:#fff;--ink:#17231c;--mute:#667269;--acc:#0f7a4d;--acc2:#e8f4ed;--line:#dde3dd;--warn:#c2410c}
+@media(prefers-color-scheme:dark){:root{--bg:#121a15;--card:#1a241d;--ink:#e8efe9;--mute:#93a198;--acc:#3ecf8e;--acc2:#1f3328;--line:#2b392f;--warn:#fb923c}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+#map{position:absolute;inset:0}
+.panel{position:absolute;z-index:1000;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));max-width:420px;max-height:62%;overflow:auto;background:var(--card);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:10px}
+.row{display:flex;gap:6px;align-items:center;position:relative;margin-bottom:6px}
+.row input[type=text]{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:var(--bg);color:var(--ink)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 11px}
+button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+button.on{background:var(--acc2);border-color:var(--acc);color:var(--acc)}
+.modes{display:flex;gap:6px;margin:4px 0 8px}.modes button{flex:1;padding:7px 2px;font-size:13px}
+.opts{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin:2px 0 6px}.opts label{display:flex;gap:4px;align-items:center}
+.sug{position:absolute;left:0;right:0;top:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;z-index:5;max-height:200px;overflow:auto;box-shadow:0 6px 16px rgba(0,0,0,.2)}
+.sug div{padding:9px 12px;font-size:13px;border-bottom:1px solid var(--line);cursor:pointer}.sug div:hover{background:var(--acc2)}
+.sug[hidden],.sheet[hidden],#dlg[hidden],#stops:empty{display:none}
+#stops{list-style:none;margin:0 0 6px;padding:0}
+#stops li{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}
+#stops li b{width:22px;height:22px;border-radius:50%;background:var(--warn);color:#fff;display:grid;place-items:center;flex:none;font-size:12px}
+#stops li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stops li button{padding:2px 7px;font-size:12px}
+.num{width:26px;height:26px;border-radius:50%;background:var(--warn);color:#fff;border:2px solid #fff;display:grid;place-items:center;font-weight:700;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.sheet{position:absolute;z-index:1000;left:0;right:0;bottom:0;max-width:520px;background:var(--card);border-radius:18px 18px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.22);padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));max-height:52%;display:flex;flex-direction:column;overflow:auto}
+.sum{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.sum b{font-size:24px;color:var(--acc)}.sum span{color:var(--mute);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.chip{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--acc2);color:var(--acc)}.chip.t{background:#fef3c7;color:#92400e}.chip.r{background:#fee2e2;color:#991b1b}
+.alts{display:flex;gap:6px;margin:4px 0;overflow-x:auto}.alts button{white-space:nowrap;font-size:13px}
+.legs{font-size:12px;color:var(--mute);margin:2px 0 6px}
+.steps{overflow:auto;margin:6px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.steps li{display:flex;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.steps .ic{width:26px;text-align:center;font-size:18px;flex:none}.steps small{color:var(--mute);display:block}
+.nav{position:absolute;z-index:1001;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));max-width:420px;background:var(--acc);color:#fff;border-radius:14px;padding:12px 14px;display:none;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+.nav .big{font-size:30px;line-height:1}.nav .t{font-size:17px;font-weight:600;margin-top:4px}
+.fab{position:absolute;z-index:1000;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px}
+.fab button{width:44px;height:44px;border-radius:50%;padding:0;font-size:19px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.toast{position:absolute;z-index:2000;left:50%;top:42%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;max-width:85%;text-align:center}
+#dlg{position:absolute;z-index:3000;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center}
+#dlg>div{background:var(--card);border-radius:16px;padding:16px;width:min(92%,380px);max-height:85%;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#dlg h3{margin:0}#dlg .m{font-size:12px;color:var(--mute);margin:0}.sv{display:flex;gap:6px;align-items:center;font-size:13px}.sv span{flex:1}
+.me{width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.25)}
+.pin{font-size:28px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="panel" id="panel">
+  <div class="row"><input type="text" id="from" placeholder="Titik awal (kosong = lokasi saya)" autocomplete="off"><button id="locBtn" title="Pakai lokasi saya">⌖</button><div class="sug" id="sugA" hidden></div></div>
+  <ul id="stops"></ul>
+  <div class="row"><input type="text" id="add" placeholder="Tambah tujuan (maks 10) — atau klik peta" autocomplete="off"><span id="cnt" style="font-size:12px;color:var(--mute)">0/10</span><div class="sug" id="sugB" hidden></div></div>
+  <div class="opts">
+    <label><input type="checkbox" id="oToll">Hindari tol</label>
+    <label><input type="checkbox" id="oOpt" checked>Urutkan otomatis (tercepat)</label>
+    <label><input type="checkbox" id="oRt">Pulang ke awal</label>
+  </div>
+  <div class="modes" id="modes">
+    <button data-m="driving" class="on">🚗 Mobil</button><button data-m="motor">🏍️ Motor</button><button data-m="cycling">🚴 Sepeda</button><button data-m="walking">🚶 Jalan</button>
+  </div>
+  <button class="pri" id="goBtn" style="width:100%">Cari rute</button>
+</div>
+
+<div class="nav" id="nav"><div class="big" id="navIc"></div><div class="t" id="navTxt"></div><div id="navSub" style="opacity:.9;font-size:13px;margin-top:2px"></div></div>
+
+<div class="fab">
+  <button id="follow" title="Ikuti lokasi" class="on">🧭</button>
+  <button id="layerBtn" title="Peta / satelit">🗺️</button>
+  <button id="trfBtn" title="Lalu lintas real-time (TomTom)">🚦</button>
+  <button id="repBtn" title="Lapor macet / jalan rusak">⚠️</button>
+  <button id="offBtn" title="Offline">📥</button>
+  <button id="voiceBtn" class="on" title="Suara">🔊</button>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sum"><b id="eta"></b><span id="dist"></span></div>
+  <div class="chips" id="chips"></div>
+  <div class="alts" id="alts"></div>
+  <div class="legs" id="legs"></div>
+  <div style="display:flex;gap:6px"><button class="pri" id="startBtn" style="flex:1">▶ Mulai navigasi</button><button id="stepsBtn">Langkah</button><button id="clearBtn">✕</button></div>
+  <ul class="steps" id="steps" hidden></ul>
+</div>
+<div class="toast" id="toast"></div>
+<div id="dlg" hidden><div id="dlgIn"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),LS=localStorage;
+const jget=(k,d)=>{try{return JSON.parse(LS.getItem(k))??d}catch(e){return d}};
+const toast=(t,ms=2800)=>{const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',ms)};
+const fmtD=m=>m>=1000?(m/1000).toFixed(m>=10000?0:1)+' km':Math.round(m)+' m';
+const fmtT=s=>{const m=Math.round(s/60);return m>=60?Math.floor(m/60)+' j '+(m%60)+' mnt':Math.max(1,m)+' mnt'};
+const hav=(a,b)=>{const t=x=>x*Math.PI/180,dl=t(b[0]-a[0]),dn=t(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(t(a[0]))*Math.cos(t(b[0]))*Math.sin(dn/2)**2;return 12742000*Math.asin(Math.sqrt(h))};
+function dlg(h){$('dlgIn').innerHTML=h;$('dlg').hidden=false}
+$('dlg').onclick=e=>{if(e.target.id==='dlg')$('dlg').hidden=true};
+
+/* ---------- IndexedDB (tile & rute offline) ---------- */
+let _db;const db=()=>_db||(_db=new Promise((ok,no)=>{const r=indexedDB.open('navi',1);r.onupgradeneeded=()=>r.result.createObjectStore('t');r.onsuccess=()=>ok(r.result);r.onerror=no}));
+const idbGet=k=>db().then(d=>new Promise(r=>{const q=d.transaction('t').objectStore('t').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()}));
+const idbPut=(k,v)=>db().then(d=>new Promise(r=>{const t=d.transaction('t','readwrite');t.objectStore('t').put(v,k);t.oncomplete=r;t.onerror=r}));
+const idbDel=k=>db().then(d=>d.transaction('t','readwrite').objectStore('t').delete(k));
+const idbClear=()=>db().then(d=>d.transaction('t','readwrite').objectStore('t').clear());
+
+/* ---------- Peta + layer yang baca cache offline dulu ---------- */
+const map=L.map('map',{zoomControl:false}).setView([-6.2,106.82],12);
+L.control.zoom({position:'bottomleft'}).addTo(map);
+const CL=L.TileLayer.extend({createTile(c,done){
+  const img=document.createElement('img');img.alt='';const url=this.getTileUrl(c),key=this.options.id+'/'+c.z+'/'+c.x+'/'+c.y;
+  img.onload=img.onerror=()=>done(null,img);
+  idbGet(key).then(b=>{img.src=b?URL.createObjectURL(b):url}).catch(()=>{img.src=url});return img}});
+const layers=[
+ new CL('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{id:'osm',maxZoom:19,attribution:'© OpenStreetMap'}),
+ new CL('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{id:'sat',maxZoom:19,attribution:'© Esri'})];
+let li=0;layers[0].addTo(map);
+$('layerBtn').onclick=()=>{map.removeLayer(layers[li]);li=1-li;layers[li].addTo(map)};
+
+const state={from:null,home:null,stops:[],mode:'driving',routes:[],sel:0,nav:false,follow:true,voice:true,pos:null,si:1,legBase:0};
+let mFrom,mMe,mAcc,lines=[],stopMk=[],watchId,lastK=-1;
+
+/* ---------- GPS ---------- */
+function startWatch(){
+  if(!navigator.geolocation){toast('Browser tidak mendukung GPS');return}
+  if(watchId)return;
+  watchId=navigator.geolocation.watchPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude],first=!state.pos;state.pos={ll,acc:p.coords.accuracy};
+    if(!mMe){mMe=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18]}),zIndexOffset:900}).addTo(map);mAcc=L.circle(ll,{radius:p.coords.accuracy,weight:1,fillOpacity:.08}).addTo(map)}
+    mMe.setLatLng(ll);mAcc.setLatLng(ll).setRadius(p.coords.accuracy);
+    if(first&&!state.stops.length)map.setView(ll,16);
+    if(state.nav)onNav();
+  },e=>toast('GPS gagal: '+e.message+'. Buka lewat https/localhost & izinkan lokasi.',5000),{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+}
+$('locBtn').onclick=()=>{state.from=null;$('from').value='';if(mFrom){map.removeLayer(mFrom);mFrom=null}startWatch();if(state.pos)map.setView(state.pos.ll,16);toast('Titik awal: lokasi saya')};
+$('follow').onclick=()=>{state.follow=!state.follow;$('follow').classList.toggle('on',state.follow);if(state.follow&&state.pos)map.setView(state.pos.ll,Math.max(map.getZoom(),16))};
+map.on('dragstart',()=>{state.follow=false;$('follow').classList.remove('on')});
+$('voiceBtn').onclick=()=>{state.voice=!state.voice;$('voiceBtn').classList.toggle('on',state.voice);$('voiceBtn').textContent=state.voice?'🔊':'🔇';window.speechSynthesis&&speechSynthesis.cancel()};
+const say=t=>{if(!state.voice||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='id-ID';speechSynthesis.speak(u)};
+startWatch();
+
+/* ---------- Pencarian tempat ---------- */
+const deb=(f,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>f(...a),ms)}};
+function bindSearch(inp,box,set){
+  inp.addEventListener('input',deb(async()=>{
+    const q=inp.value.trim();if(q.length<3){box.hidden=true;return}
+    try{const b=map.getBounds(),res=await(await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=id&q=${encodeURIComponent(q)}&viewbox=${b.getWest()},${b.getNorth()},${b.getEast()},${b.getSouth()}`)).json();
+      box.innerHTML='';res.forEach(x=>{const d=document.createElement('div');d.textContent=x.display_name;d.onclick=()=>{box.hidden=true;set([+x.lat,+x.lon],x.display_name.split(',').slice(0,2).join(','))};box.appendChild(d)});box.hidden=!res.length;
+    }catch(e){toast('Pencarian butuh internet')}},450));
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&box.firstChild)box.firstChild.click()});
+}
+bindSearch($('from'),$('sugA'),(ll,n)=>{state.from=ll;$('from').value=n;if(mFrom)map.removeLayer(mFrom);mFrom=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="pin">📍</div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(map)});
+bindSearch($('add'),$('sugB'),(ll,n)=>{$('add').value='';addStop(ll,n)});
+async function rev(ll){try{const r=await(await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=id&lat=${ll[0]}&lon=${ll[1]}`)).json();return r.display_name.split(',').slice(0,3).join(',')}catch(e){return ll[0].toFixed(5)+', '+ll[1].toFixed(5)}}
+
+/* ---------- Daftar tujuan (maks 10) ---------- */
+function addStop(ll,name){
+  if(state.stops.length>=10){toast('Maksimal 10 tujuan');return}
+  const s={ll,name:name||'…'};state.stops.push(s);renderStops();
+  if(!name)rev(ll).then(n=>{s.name=n;renderStops()});
+  if(state.stops.length===1)route();
+}
+function renderStops(){
+  const ul=$('stops');ul.innerHTML='';
+  state.stops.forEach((s,i)=>{const li=document.createElement('li');li.innerHTML='<b></b><span></span><button data-a="u">↑</button><button data-a="d">↓</button><button data-a="x">✕</button>';
+    li.children[0].textContent=i+1;li.children[1].textContent=s.name;
+    li.onclick=e=>{const a=e.target.dataset.a;if(!a)return;const t=state.stops;if(a==='x')t.splice(i,1);else{const j=a==='u'?i-1:i+1;if(j<0||j>=t.length)return;[t[i],t[j]]=[t[j],t[i]]}renderStops()};ul.appendChild(li)});
+  stopMk.forEach(m=>map.removeLayer(m));
+  stopMk=state.stops.map((s,i)=>L.marker(s.ll,{icon:L.divIcon({className:'',html:`<div class="num">${i+1}</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map));
+  $('cnt').textContent=state.stops.length+'/10';
+}
+map.on('click',e=>{if(state.nav)return;$('sugA').hidden=$('sugB').hidden=true;addStop([e.latlng.lat,e.latlng.lng])});
+map.on('contextmenu',async e=>{if(state.nav)return;const ll=[e.latlng.lat,e.latlng.lng];state.from=ll;$('from').value=await rev(ll);if(mFrom)map.removeLayer(mFrom);mFrom=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="pin">📍</div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(map)});
+$('modes').onclick=e=>{const b=e.target.closest('button');if(!b)return;state.mode=b.dataset.m;[...$('modes').children].forEach(x=>x.classList.toggle('on',x===b));if(state.routes.length)route()};
+$('goBtn').onclick=()=>route();
+
+/* ---------- Valhalla: rute, tol, alternatif, matriks ---------- */
+const V='https://valhalla1.openstreetmap.de/';
+async function vget(ep,o){const r=await fetch(V+ep+'?json='+encodeURIComponent(JSON.stringify(o))),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+const loc=a=>({lat:a[0],lon:a[1]});
+function costing(){const m=state.mode,noToll=$('oToll').checked||m==='motor';
+  return{c:{driving:'auto',motor:'auto',cycling:'bicycle',walking:'pedestrian'}[m],o:(m==='driving'||m==='motor')?{auto:{use_tolls:noToll?0:.5}}:{}}}
+function dec(s){let i=0,la=0,lo=0,o=[];while(i<s.length){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);la+=r&1?~(r>>1):r>>1;sh=0;r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lo+=r&1?~(r>>1):r>>1;o.push([la/1e6,lo/1e6])}return o}
+function build(t){
+  const R={dist:t.summary.length*1000,dur:t.summary.time,coords:[],steps:[],toll:[],rough:[],tollM:0,roughM:0};
+  t.legs.forEach((lg,k)=>{const p=dec(lg.shape),base=R.coords.length-(k?1:0);R.coords=R.coords.concat(k?p.slice(1):p);
+    lg.maneuvers.forEach(m=>{const a=base+m.begin_shape_index,b=base+m.end_shape_index,seg=R.coords.slice(a,b+1);
+      R.steps.push({leg:k,type:m.type,ins:m.instruction,say:m.verbal_pre_transition_instruction||m.instruction,dist:m.length*1000,dur:m.time,loc:R.coords[a],toll:!!m.toll,rough:!!m.rough});
+      if(m.toll){R.toll.push(seg);R.tollM+=m.length*1000}if(m.rough){R.rough.push(seg);R.roughM+=m.length*1000}})});
+  R.legs=t.legs.map(l=>({dist:l.summary.length*1000,dur:l.summary.time}));return R}
+
+// urutan kunjungan optimal (Held-Karp, eksak untuk ≤10 tujuan) pakai waktu tempuh jalan nyata
+async function optimize(o){
+  const P=[o,...state.stops.map(s=>s.ll)],n=P.length,{c,o:co}=costing();let M;
+  try{const j=await vget('sources_to_targets',{sources:P.map(loc),targets:P.map(loc),costing:c,costing_options:co});M=j.sources_to_targets.map(r=>r.map(x=>x.time??1e9))}
+  catch(e){M=P.map(a=>P.map(b=>hav(a,b)))}
+  const m=n-1,F=1<<m,INF=1e18,rt=$('oRt').checked,dp=Array.from({length:F},()=>new Float64Array(m).fill(INF)),par=Array.from({length:F},()=>new Int8Array(m).fill(-1));
+  for(let j=0;j<m;j++)dp[1<<j][j]=M[0][j+1];
+  for(let s=1;s<F;s++)for(let j=0;j<m;j++){if(!(s>>j&1)||dp[s][j]>=INF)continue;for(let k=0;k<m;k++){if(s>>k&1)continue;const v=dp[s][j]+M[j+1][k+1],t=s|1<<k;if(v<dp[t][k]){dp[t][k]=v;par[t][k]=j}}}
+  let best=INF,bj=0;for(let j=0;j<m;j++){const v=dp[F-1][j]+(rt?M[j+1][0]:0);if(v<best){best=v;bj=j}}
+  const ord=[];let s=F-1,j=bj;while(j>=0){ord.unshift(j);const p=par[s][j];s^=1<<j;j=p}
+  state.stops=ord.map(i=>state.stops[i]);renderStops();
+}
+async function route(re){
+  const o=re?state.pos&&state.pos.ll:(state.from||(state.pos&&state.pos.ll));
+  if(!o){toast('Tentukan titik awal atau aktifkan GPS');return false}
+  if(!state.stops.length){toast('Tambah minimal 1 tujuan');return false}
+  if(!re)state.home=o;
+  toast('Menghitung rute…',1500);
+  try{
+    if(!re&&$('oOpt').checked&&state.stops.length>1)await optimize(o);
+    const pts=state.stops.slice(re?state.legBase:0).map(s=>s.ll);if($('oRt').checked)pts.push(state.home);
+    const {c,o:co}=costing();let j,err;
+    for(const lang of['id-ID','en-US']){try{const rq={locations:[o,...pts].map(loc),costing:c,costing_options:co,directions_options:{language:lang,units:'kilometers'}};if(pts.length===1)rq.alternates=2;j=await vget('route',rq);break}catch(e){err=e}}
+    if(!j)throw err;
+    state.routes=[j.trip,...(j.alternates||[]).map(a=>a.trip)].map(build);state.sel=0;if(!re)state.legBase=0;
+    draw(!re);return true;
+  }catch(e){toast('Rute gagal: '+e.message+' (butuh internet)',4500);return false}
+}
+
+/* ---------- Gambar rute + info tol / rusak / laporan ---------- */
+function draw(fit){
+  lines.forEach(l=>map.removeLayer(l));lines=[];
+  const order=state.routes.map((_,i)=>i).filter(i=>i!==state.sel).concat(state.sel);
+  order.forEach(i=>{const r=state.routes[i],sel=i===state.sel,l=L.polyline(r.coords,{color:sel?'#1a73e8':'#8aa4c8',weight:sel?7:5,opacity:sel?.95:.7}).addTo(map);
+    l.on('click',e=>{L.DomEvent.stop(e);state.sel=i;draw(false)});lines.push(l);
+    if(sel){r.toll.forEach(s=>lines.push(L.polyline(s,{color:'#f59e0b',weight:7,interactive:false}).addTo(map)));
+            r.rough.forEach(s=>lines.push(L.polyline(s,{color:'#92400e',weight:5,dashArray:'4 8',interactive:false}).addTo(map)))}});
+  const R=state.routes[state.sel];
+  if(fit&&!state.nav)map.fitBounds(L.latLngBounds(R.coords),{paddingTopLeft:[20,60],paddingBottomRight:[20,300]});
+  sheet();damaged();
+}
+function nearReps(R){return reps.filter(r=>{for(let i=0;i<R.coords.length;i+=2)if(hav(r.ll,R.coords[i])<60)return true;return false})}
+function sheet(){
+  const R=state.routes[state.sel];$('sheet').hidden=false;
+  $('eta').textContent=fmtT(R.dur);$('dist').textContent=fmtD(R.dist)+' · tiba '+new Date(Date.now()+R.dur*1000).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+  const nr=nearReps(R);let ch='';
+  ch+=R.tollM>0?`<span class="chip t">🛣️ Lewat tol ${fmtD(R.tollM)} (tarif tidak tersedia)</span>`:'<span class="chip">✓ Tanpa tol</span>';
+  if(R.roughM>0)ch+=`<span class="chip r">🕳️ Jalan tak beraspal ${fmtD(R.roughM)}</span>`;
+  if(nr.length)ch+=`<span class="chip r">⚠️ ${nr.length} laporan di rute: ${[...new Set(nr.map(r=>RT[r.k][1]))].join(', ')}</span>`;
+  $('chips').innerHTML=ch;
+  $('alts').innerHTML='';
+  state.routes.forEach((x,i)=>{const b=document.createElement('button');b.className=i===state.sel?'on':'';b.textContent=(i?'Alternatif '+i:'Utama')+' · '+fmtT(x.dur)+' · '+fmtD(x.dist)+(x.tollM>0?' · tol':'');b.onclick=()=>{state.sel=i;draw(false)};$('alts').appendChild(b)});
+  const st=state.stops.slice(state.legBase);
+  $('legs').textContent=R.legs.length>1?R.legs.map((l,i)=>(i+1)+'. '+(st[i]?st[i].name.split(',')[0]:'Pulang')+' — '+fmtT(l.dur)+', '+fmtD(l.dist)).join('   '):'';
+  const ul=$('steps');ul.innerHTML='';
+  R.steps.forEach(s=>{const li=document.createElement('li');li.innerHTML='<span class="ic"></span><div><span></span><small></small></div>';li.children[0].textContent=icon(s.type);li.children[1].children[0].textContent=s.ins;li.children[1].children[1].textContent=fmtD(s.dist)+(s.toll?' · 🛣️ tol':'')+(s.rough?' · 🕳️ tak beraspal':'');li.onclick=()=>map.setView(s.loc,18);ul.appendChild(li)});
+}
+function icon(t){return[0,1,2,3].includes(t)&&t?'📍':[4,5,6].includes(t)?'🏁':[26,27].includes(t)?'🔄':[10,18,20,23].includes(t)?'➡️':[15,19,21,24].includes(t)?'⬅️':[9].includes(t)?'↗️':[16].includes(t)?'↖️':[11].includes(t)?'↘️':[14].includes(t)?'↙️':[12,13].includes(t)?'↩️':'⬆️'}
+$('stepsBtn').onclick=()=>$('steps').hidden=!$('steps').hidden;
+$('clearBtn').onclick=()=>{stopNav();lines.forEach(l=>map.removeLayer(l));lines=[];state.routes=[];state.stops=[];state.legBase=0;renderStops();$('sheet').hidden=true};
+
+// jalan rusak dari data OSM (tag smoothness)
+let dmg;
+async function damaged(){
+  if(dmg)map.removeLayer(dmg);dmg=L.layerGroup().addTo(map);
+  const b=L.latLngBounds(state.routes[state.sel].coords).pad(.02);
+  if((b.getNorth()-b.getSouth())*(b.getEast()-b.getWest())>.6)return;
+  try{const q=`[out:json][timeout:20];way["highway"]["smoothness"~"^(bad|very_bad|horrible|very_horrible|impassable)$"](${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()});out geom;`;
+    const j=await(await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)})).json();
+    j.elements.forEach(e=>L.polyline(e.geometry.map(g=>[g.lat,g.lon]),{color:'#dc2626',weight:4,dashArray:'2 6'}).bindPopup('🕳️ Jalan rusak (data OSM: '+e.tags.smoothness+')').addTo(dmg))}catch(e){}
+}
+
+/* ---------- Laporan komunitas (macet, rusak, banjir, dll) — tersimpan di perangkat ---------- */
+const RT={macet:['🚦','Macet',6],rusak:['🕳️','Jalan rusak',720],banjir:['🌊','Banjir',12],kecelakaan:['⚠️','Kecelakaan',4],tutup:['🚧','Jalan ditutup/perbaikan',168],razia:['🚓','Razia',4]};
+let reps=jget('reps',[]).filter(r=>RT[r.k]&&Date.now()-r.t<RT[r.k][2]*36e5);
+const repLayer=L.layerGroup().addTo(map);
+function showReps(){repLayer.clearLayers();LS.setItem('reps',JSON.stringify(reps));
+  reps.forEach(r=>L.marker(r.ll,{icon:L.divIcon({className:'',html:`<div class="pin" style="font-size:22px">${RT[r.k][0]}</div>`,iconSize:[22,22],iconAnchor:[11,11]})}).bindPopup(`<b>${RT[r.k][1]}</b><br>${Math.round((Date.now()-r.t)/6e4)} mnt lalu<br><a href="#" onclick="delRep(${r.t});return false">Hapus laporan</a>`).addTo(repLayer))}
+function delRep(t){reps=reps.filter(r=>r.t!==t);showReps();map.closePopup()}
+function doRep(k){const ll=state.pos?state.pos.ll:[map.getCenter().lat,map.getCenter().lng];reps.push({k,ll,t:Date.now()});showReps();$('dlg').hidden=true;toast(RT[k][1]+' dilaporkan'+(state.pos?' di posisi Anda':' di tengah peta'))}
+$('repBtn').onclick=()=>dlg('<h3>Lapor kondisi jalan</h3><p class="m">Dicatat di posisi GPS Anda (atau tengah peta). Tersimpan di perangkat ini dan memengaruhi peringatan saat navigasi.</p>'+Object.entries(RT).map(([k,v])=>`<button onclick="doRep('${k}')">${v[0]} ${v[1]}</button>`).join('')+'<button onclick="$(\'dlg\').hidden=true">Batal</button>');
+showReps();
+
+/* ---------- Lalu lintas real-time (TomTom, pakai API key sendiri) ---------- */
+let trf;
+$('trfBtn').onclick=()=>{
+  if(trf){map.removeLayer(trf);trf=null;$('trfBtn').classList.remove('on');return}
+  let k=LS.getItem('tt');
+  if(!k){k=prompt('Lapisan macet real-time butuh API key TomTom (gratis di developer.tomtom.com). Tempel key di sini:');if(!k)return;LS.setItem('tt',k.trim())}
+  trf=L.tileLayer(`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${LS.getItem('tt')}`,{maxZoom:19,opacity:.85}).addTo(map);
+  trf.once('tileerror',()=>{toast('Key TomTom ditolak / kuota habis. Tekan 🚦 lagi untuk isi ulang.',4000);LS.removeItem('tt');map.removeLayer(trf);trf=null;$('trfBtn').classList.remove('on')});
+  $('trfBtn').classList.add('on');
+};
+
+/* ---------- Offline: unduh tile + simpan rute ---------- */
+const tx=(lon,z)=>Math.floor((lon+180)/360*2**z),ty=(lat,z)=>{const r=lat*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z)};
+const CAP=2500;
+function areaTiles(){const b=map.getBounds(),z0=map.getZoom();let s;
+  for(let zm=Math.min(z0+3,17);zm>=z0;zm--){s=new Set();for(let z=Math.max(z0-1,3);z<=zm;z++)for(let x=tx(b.getWest(),z);x<=tx(b.getEast(),z);x++)for(let y=ty(b.getNorth(),z);y<=ty(b.getSouth(),z);y++)s.add(z+'/'+x+'/'+y);if(s.size<=CAP)break}
+  return s}
+function routeTiles(R){let s;
+  for(let zm=16;zm>=12;zm--){s=new Set();for(let z=11;z<=zm;z++)for(let i=0;i<R.coords.length;i+=Math.max(1,Math.floor(R.coords.length/4000))){const c=R.coords[i],x=tx(c[1],z),y=ty(c[0],z);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)s.add(z+'/'+(x+a)+'/'+(y+b))}if(s.size<=CAP)break}
+  return s}
+async function download(set){
+  $('dlg').hidden=true;const keys=[...set],total=keys.length,Ly=layers[li];let n=0,fail=0;
+  async function w(){while(keys.length){const k=keys.pop(),[z,x,y]=k.split('/').map(Number);
+    try{const r=await fetch(Ly.getTileUrl({x,y,z}));if(!r.ok)throw 0;await idbPut(Ly.options.id+'/'+k,await r.blob())}catch(e){fail++}
+    if(++n%25===0)toast(`Mengunduh peta ${n}/${total}…`,1500)}}
+  toast(`Mengunduh ${total} tile…`);await Promise.all([w(),w(),w(),w()]);toast(`Selesai: ${total-fail} tile tersimpan${fail?', '+fail+' gagal':''}`,4000);
+}
+function dlArea(){download(areaTiles())}
+function dlRoute(){download(routeTiles(state.routes[state.sel]))}
+async function saveRoute(){
+  const R=state.routes[state.sel],id=String(Date.now()),n=(state.stops.map(s=>s.name.split(',')[0]).join(' → ')||'Rute').slice(0,60);
+  await idbPut('r/'+id,{R,stops:state.stops,from:state.from||(state.pos&&state.pos.ll)});
+  const sl=jget('sl',[]);sl.push({id,n});LS.setItem('sl',JSON.stringify(sl));toast('Rute tersimpan untuk offline');offDlg();
+}
+async function openSaved(id){
+  const d=await idbGet('r/'+id);if(!d)return;$('dlg').hidden=true;
+  state.stops=d.stops;state.legBase=0;state.routes=[d.R];state.sel=0;renderStops();
+  if(d.from){state.from=d.from;state.home=d.from}draw(true);toast('Rute dibuka. Tekan Mulai navigasi (GPS tetap jalan tanpa internet).',4000);
+}
+async function delSaved(id){await idbDel('r/'+id);LS.setItem('sl',JSON.stringify(jget('sl',[]).filter(x=>x.id!==id)));offDlg()}
+async function clrTiles(){const sl=jget('sl',[]);await idbClear();for(const x of sl){}LS.setItem('sl','[]');toast('Cache peta & rute offline dihapus');$('dlg').hidden=true}
+function offDlg(){
+  const sl=jget('sl',[]),has=state.routes.length>0;
+  dlg(`<h3>Peta offline</h3>
+  <button class="pri" onclick="dlArea()">Unduh peta area yang tampil</button>
+  <button onclick="dlRoute()" ${has?'':'disabled'}>Unduh peta sepanjang rute</button>
+  <button onclick="saveRoute()" ${has?'':'disabled'}>Simpan rute + langkah belok</button>
+  <p class="m">Rute tersimpan (bisa dinavigasi tanpa internet; hitung ulang rute & pencarian tetap butuh internet):</p>
+  ${sl.map(x=>`<div class="sv"><span>${x.n.replace(/</g,'&lt;')}</span><button onclick="openSaved('${x.id}')">Buka</button><button onclick="delSaved('${x.id}')">✕</button></div>`).join('')||'<p class="m">Belum ada</p>'}
+  <p class="m">Unduhan dibatasi ±${CAP} tile per kali supaya tidak membebani server tile OpenStreetMap. Untuk unduhan besar, ganti URL tile ke server tile milik sendiri.</p>
+  <button onclick="clrTiles()">Hapus semua cache offline</button><button onclick="$('dlg').hidden=true">Tutup</button>`);
+}
+$('offBtn').onclick=offDlg;
+
+/* ---------- Navigasi belokan demi belokan ---------- */
+$('startBtn').onclick=()=>{
+  if(!state.pos){startWatch();toast('Menunggu sinyal GPS…');return}
+  const R=state.routes[state.sel];
+  state.nav=true;state.follow=true;state.si=1;lastK=-1;
+  $('panel').style.display='none';$('sheet').hidden=true;$('nav').style.display='block';
+  lines.forEach((l,i)=>{});map.setView(state.pos.ll,18);
+  const b=document.createElement('button');b.id='stopNav';b.textContent='Berhenti';b.className='pri';b.style.cssText='position:absolute;z-index:1001;left:10px;bottom:calc(14px + env(safe-area-inset-bottom,0px))';b.onclick=stopNav;document.body.appendChild(b);
+  say('Navigasi dimulai. '+R.steps[0].say);onNav();
+};
+function stopNav(){state.nav=false;$('nav').style.display='none';$('panel').style.display='';const b=$('stopNav');if(b)b.remove();window.speechSynthesis&&speechSynthesis.cancel();if(state.routes.length)draw(false)}
+function onNav(){
+  const R=state.routes[state.sel],S=R.steps,p=state.pos.ll;
+  if(state.follow)map.setView(p,Math.max(map.getZoom(),17));
+  let best=1e9;for(const c of R.coords){const d=hav(p,c);if(d<best)best=d}
+  if(best>70&&state.pos.acc<80&&Date.now()-(state._re||0)>20000){
+    state._re=Date.now();say('Keluar jalur, menghitung ulang rute');
+    const old=state.legBase;state.legBase+=S[Math.min(state.si,S.length-1)].leg;
+    route(true).then(ok=>{if(ok){state.si=1;lastK=-1}else state.legBase=old});
+  }
+  while(state.si<S.length-1&&hav(p,S[state.si].loc)<25){if([4,5,6].includes(S[state.si].type))say('Perhentian tercapai');state.si++}
+  const s=S[Math.min(state.si,S.length-1)],d=hav(p,s.loc);
+  $('navIc').textContent=icon(s.type)+' '+fmtD(d);$('navTxt').textContent=s.ins;
+  let rem=d,t=d/(R.dist/R.dur||10);for(let i=state.si;i<S.length;i++){rem+=S[i].dist;t+=S[i].dur}
+  const cur=S[Math.max(0,state.si-1)];
+  $('navSub').textContent=(cur.toll?'🛣️ Tol · ':'')+'Sisa '+fmtD(rem)+' · '+fmtT(t)+' · GPS ±'+Math.round(state.pos.acc)+' m';
+  const k=state.si*10+(d<60?2:d<250?1:0);
+  if(k!==lastK&&d<250){lastK=k;say((d<60?'':'Dalam '+Math.round(d/10)*10+' meter, ')+s.say)}
+  reps.forEach(r=>{if(!r._w&&hav(p,r.ll)<300){r._w=1;say('Hati-hati, ada '+RT[r.k][1]+' di depan');toast(RT[r.k][0]+' '+RT[r.k][1]+' di depan',4000)}});
+  if(state.si>=S.length-1&&d<25){say('Anda telah tiba di tujuan');toast('🏁 Sudah sampai!',4000);stopNav()}
+}
+</script>
+</body>
+</html>
