@@ -422,13 +422,24 @@ $('offBtn').onclick=offDlg;
 $('startBtn').onclick=()=>{
   if(!state.pos){startWatch();toast('Menunggu sinyal GPS…');return}
   const R=state.routes[state.sel];
-  state.nav=true;state.follow=true;state.si=1;lastK=-1;
+  state.nav=true;state.follow=true;state.si=1;lastK=-1;for(const k in warned)delete warned[k];
   $('panel').style.display='none';$('sheet').hidden=true;$('nav').style.display='block';
   lines.forEach((l,i)=>{});map.setView(state.pos.ll,18);
   const b=document.createElement('button');b.id='stopNav';b.textContent='Berhenti';b.className='pri';b.style.cssText='position:absolute;z-index:1001;left:10px;bottom:calc(14px + env(safe-area-inset-bottom,0px))';b.onclick=stopNav;document.body.appendChild(b);
   say('Navigasi dimulai. '+R.steps[0].say);onNav();
 };
 function stopNav(){state.nav=false;if(mode3&&m3)m3.easeTo({pitch:60,bearing:0,duration:600});$('nav').style.display='none';$('panel').style.display='';const b=$('stopNav');if(b)b.remove();window.speechSynthesis&&speechSynthesis.cancel();if(state.routes.length)draw(false)}
+// peringatan otomatis laporan di depan: 5 km, 2 km, lalu 500 m (hanya yang berada di jalur rute)
+const warned={};
+function cum(R){if(R._c)return R._c;const c=[0];for(let i=1;i<R.coords.length;i++)c.push(c[i-1]+hav(R.coords[i-1],R.coords[i]));return R._c=c}
+function warnReps(R,bi,on){
+  if(!on||!reps.length)return;const c=cum(R);
+  if(!R._rr||R._rn!==reps.length){R._rn=reps.length;R._rr=reps.map(r=>{let b=1e9,k=-1;for(let i=0;i<R.coords.length;i+=2){const d=hav(r.ll,R.coords[i]);if(d<b){b=d;k=i}}return b<80?{r,k}:null}).filter(Boolean)}
+  R._rr.forEach(({r,k})=>{
+    const d=c[k]-c[bi];if(d<-30)return;
+    const lv=d<500?3:d<2000?2:d<5000?1:0;if(!lv||(warned[r.t]||0)>=lv)return;warned[r.t]=lv;
+    const jarak=d<1000?'sekitar '+(Math.max(1,Math.round(d/50))*50)+' meter':'sekitar '+(d/1000).toFixed(1).replace('.',',')+' kilometer';
+    const t=RT[r.k][1]+' '+jarak+' di depan';say('Hati-hati, ada '+t);toast(RT[r.k][0]+' '+t,6000)})}
 function reroute(){
   if(Date.now()-(state._re||0)<8000)return;state._re=Date.now();
   const S=state.routes[state.sel].steps,old=state.legBase;
@@ -458,7 +469,7 @@ function onNav(){
   $('navSub').textContent=(cur.toll?'🛣️ Tol · ':'')+'Sisa '+fmtD(rem)+' · '+fmtT(t)+' · GPS ±'+Math.round(state.pos.acc)+' m';
   const k=state.si*10+(d<60?2:d<250?1:0);
   if(k!==lastK&&d<250){lastK=k;say((d<60?'':'Dalam '+Math.round(d/10)*10+' meter, ')+s.say)}
-  reps.forEach(r=>{if(!r._w&&hav(p,r.ll)<300){r._w=1;say('Hati-hati, ada '+RT[r.k][1]+' di depan');toast(RT[r.k][0]+' '+RT[r.k][1]+' di depan',4000)}});
+  warnReps(R,bi,on);
   if(state.si>=S.length-1&&d<25){say('Anda telah tiba di tujuan');toast('🏁 Sudah sampai!',4000);stopNav()}
 }
 
